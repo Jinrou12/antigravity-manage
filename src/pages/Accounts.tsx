@@ -28,6 +28,8 @@ import { useConfigStore } from "../stores/useConfigStore";
 import { Account, getAccountTier, ImportAccountEntry } from "../types/account";
 import { cn } from "../utils/cn";
 import { isTauri } from "../utils/env";
+import { getLiveLimitForModel, getLiveLimitState } from "../utils/liveLimit";
+import { getGroupQuotaSummaries } from "../utils/quotaDisplay";
 import { request as invoke } from "../utils/request";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
@@ -307,10 +309,70 @@ function Accounts() {
     };
   }, [searchedAccounts]);
 
-  // 过滤和搜索最终结果
+  // 过滤和搜索最终结果，并将配额耗尽的账号自动排列在底部
   const filteredAccounts = useMemo(() => {
-    if (filter === "all") return searchedAccounts;
-    return searchedAccounts.filter((a) => getAccountTier(a) === filter);
+    const baseList =
+      filter === "all"
+        ? searchedAccounts
+        : searchedAccounts.filter((a) => getAccountTier(a) === filter);
+
+    const getSortMetrics = (account: Account) => {
+      if (account.disabled || account.quota?.is_forbidden || account.validation_blocked) {
+        return { bucket: 3, totalPct: -1 };
+      }
+
+      const tier = getAccountTier(account);
+      const summaries = getGroupQuotaSummaries(
+        account.quota?.quota_groups,
+        account.quota?.models,
+        tier,
+      );
+      const claude = summaries.find((s) => s.key === "claude");
+      const argon = summaries.find((s) => s.key === "argon");
+
+      const claudeLiveBlocked = getLiveLimitState(
+        getLiveLimitForModel(account, "claude"),
+      ).isActive;
+      const claudePct =
+        !claude || claude.isWeeklyExhausted || claudeLiveBlocked
+          ? 0
+          : claude.fiveHour !== undefined
+            ? claude.fiveHour.percentage
+            : (claude.weekly?.percentage ?? 0);
+
+      const argonLiveBlocked = getLiveLimitState(
+        getLiveLimitForModel(account, "gemini-4-argon"),
+      ).isActive;
+      const argonPct =
+        !argon || argon.isWeeklyExhausted || argonLiveBlocked
+          ? 0
+          : (argon.weekly?.percentage ?? argon.fiveHour?.percentage ?? 0);
+
+      const claudeHasQuota = claudePct > 0;
+      const argonHasQuota = argonPct > 0;
+
+      // 0: 两个模型均有可用配额 | 1: 其中一个耗尽 | 2: 两个均耗尽（排到底部）
+      const bucket =
+        claudeHasQuota && argonHasQuota
+          ? 0
+          : claudeHasQuota || argonHasQuota
+            ? 1
+            : 2;
+
+      return { bucket, totalPct: claudePct + argonPct };
+    };
+
+    const metricsMap = new Map<string, { bucket: number; totalPct: number }>();
+    for (const acc of baseList) {
+      metricsMap.set(acc.id, getSortMetrics(acc));
+    }
+
+    return [...baseList].sort((a, b) => {
+      const ma = metricsMap.get(a.id)!;
+      const mb = metricsMap.get(b.id)!;
+      if (ma.bucket !== mb.bucket) return ma.bucket - mb.bucket;
+      return mb.totalPct - ma.totalPct;
+    });
   }, [searchedAccounts, filter]);
 
   // Pagination Logic
