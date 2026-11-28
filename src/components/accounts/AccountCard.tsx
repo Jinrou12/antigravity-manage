@@ -5,10 +5,13 @@ import { Account, ActiveClientsStatus, getAccountTier } from '../../types/accoun
 import { cn } from '../../utils/cn';
 import { useTranslation } from 'react-i18next';
 import { useConfigStore } from '../../stores/useConfigStore';
+import { usePedalModeStore } from '../../stores/usePedalModeStore';
 import { GroupQuotaCard } from './GroupQuotaCard';
 import { getValidationBlockedStatusLabel } from './accountValidationStatus';
 import { getLiveLimitForModel } from '../../utils/liveLimit';
 import { getGroupQuotaSummaries } from '../../utils/quotaDisplay';
+import { isValidationBlockActive } from '../../utils/accountStatus';
+import { isFlagshipModel } from '../../utils/modelCategory';
 
 interface AccountCardProps {
     account: Account;
@@ -33,13 +36,18 @@ interface AccountCardProps {
 function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, activeClients, isRefreshing, isSwitching = false, onSwitch, onRefresh, onViewDetails, onViewError }: AccountCardProps) {
     const { t } = useTranslation();
     const { config } = useConfigStore();
+    const { active: isPedalActive, targetAccountIds } = usePedalModeStore();
+    const isPedaling = isPedalActive && targetAccountIds.includes(account.id);
     const isDisabled = Boolean(account.disabled);
+    const isBanned = Boolean(account.banned);
+    const isValidationBlocked = isValidationBlockActive(account);
     const validationBlockedLabel = getValidationBlockedStatusLabel(account.validation_blocked_reason, t);
 
     const isClassic = activeClients?.classic_account_id === account.id;
     const isIde = activeClients?.ide_account_id === account.id;
     const isAgy = activeClients?.agy_account_id === account.id;
-    const isCurrent = propIsCurrent || isClassic || isIde || isAgy;
+    const isAcp = activeClients?.acp_account_id === account.id;
+    const isCurrent = propIsCurrent || isClassic || isIde || isAgy || isAcp;
 
     const tier = useMemo(() => getAccountTier(account), [account]);
     const groupSummaries = useMemo(() => {
@@ -55,10 +63,10 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
         if (!config?.quota_protection?.enabled) return false;
         if (!account.protected_models || account.protected_models.length === 0) return false;
         if (key === 'argon') {
-            return account.protected_models.some(m => m.toLowerCase().includes('argon'));
+            return account.protected_models.some(isFlagshipModel);
         }
         if (key === 'gemini') {
-            return account.protected_models.some(m => m.toLowerCase().startsWith('gemini') && !m.toLowerCase().includes('argon'));
+            return account.protected_models.some(m => m.toLowerCase().startsWith('gemini') && !isFlagshipModel(m));
         } else {
             return account.protected_models.some(m => m.toLowerCase().startsWith('claude') || m.toLowerCase().startsWith('gpt'));
         }
@@ -70,9 +78,11 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
             transition={{ duration: 0.15 }}
             className={cn(
                 "flex flex-col p-3 rounded-xl border transition-all hover:shadow-md",
-                isCurrent
-                    ? "bg-blue-50/30 border-blue-200 dark:bg-blue-900/10 dark:border-blue-900/30"
-                    : "bg-white dark:bg-base-100 border-gray-200 dark:border-base-300",
+                isPedaling
+                    ? "bg-amber-50/40 dark:bg-amber-950/20 border-amber-300 dark:border-amber-500/50 ring-2 ring-amber-400/60 shadow-xs"
+                    : (isCurrent
+                        ? "bg-blue-50/30 border-blue-200 dark:bg-blue-900/10 dark:border-blue-900/30"
+                        : "bg-white dark:bg-base-100 border-gray-200 dark:border-base-300"),
                 (isRefreshing || isDisabled) && "opacity-70"
             )}
         >
@@ -94,22 +104,22 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                 </h3>
             </div>
 
-            {/* 配额展示 (统一分组展示) */}
+            {/* 配额展示 (聚焦 Claude 与 Neon/Argon) */}
             <div className="flex-1 px-1 mb-2 overflow-y-auto scrollbar-none">
-                {isDisabled || account.quota?.is_forbidden || account.validation_blocked ? (
+                {isDisabled || isBanned || account.quota?.is_forbidden || isValidationBlocked ? (
                     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 h-full py-4 text-center">
                         <div className={cn(
                             "flex items-center gap-1.5",
-                            account.validation_blocked ? "text-amber-600 dark:text-amber-400" : "text-red-600 dark:text-red-400"
+                            isValidationBlocked && !isBanned ? "text-amber-600 dark:text-amber-400" : "text-red-600 dark:text-red-400"
                         )}>
-                            {account.validation_blocked ? <Clock className="w-4 h-4" /> : (isDisabled ? <Ban className="w-4 h-4" /> : <Lock className="w-4 h-4" />)}
+                            {isValidationBlocked && !isBanned ? <Clock className="w-4 h-4" /> : (isBanned ? <Ban className="w-4 h-4" /> : (isDisabled ? <Ban className="w-4 h-4" /> : <Lock className="w-4 h-4" />))}
                             <span className="text-[11px] font-bold">
-                                {account.validation_blocked ? validationBlockedLabel : (isDisabled ? t('accounts.status.disabled') : t('accounts.forbidden_msg'))}
+                                {isValidationBlocked && !isBanned ? validationBlockedLabel : (isBanned ? t('accounts.banned_msg', '账号已被上游封禁，已停止自动刷新') : (isDisabled ? t('accounts.status.disabled') : t('accounts.forbidden_msg')))}
                             </span>
                         </div>
                         <div className={cn(
                             "w-px h-3 hidden sm:block",
-                            account.validation_blocked ? "bg-amber-200 dark:bg-amber-800/50" : "bg-red-200 dark:bg-red-800/50"
+                            isValidationBlocked && !isBanned ? "bg-amber-200 dark:bg-amber-800/50" : "bg-red-200 dark:bg-red-800/50"
                         )} />
                         <button
                             onClick={(e) => { e.stopPropagation(); onViewError(); }}
@@ -159,7 +169,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                                     <GroupQuotaCard
                                         summary={argon}
                                         isProtected={isGroupProtected('argon')}
-                                        liveLimit={getLiveLimitForModel(account, 'gemini-4-argon')}
+                                        liveLimit={getLiveLimitForModel(account, 'gemini-4-neon') || getLiveLimitForModel(account, 'gemini-4-argon')}
                                         fullWidth
                                         large
                                     />
@@ -183,7 +193,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                     <button
                         className={cn(
                             "p-1.5 rounded-lg transition-all",
-                            (isSwitching || isDisabled)
+                            (isSwitching || isDisabled || isBanned)
                                 ? "text-blue-600 bg-blue-50 dark:text-blue-400 dark:bg-blue-900/10 cursor-not-allowed"
                                 : isClassic
                                     ? "text-blue-600 bg-blue-50 dark:text-blue-400 dark:bg-blue-900/30"
@@ -191,14 +201,14 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                         )}
                         onClick={(e) => { e.stopPropagation(); onSwitch('classic'); }}
                         title={isDisabled ? t('accounts.disabled_tooltip') : (isSwitching ? t('common.loading') : t('accounts.switch_to_classic', '切换到 Antigravity (经典版)'))}
-                        disabled={isSwitching || isDisabled}
+                        disabled={isSwitching || isDisabled || isBanned}
                     >
                         <ArrowRightLeft className={`w-3.5 h-3.5 ${isSwitching ? 'animate-spin' : ''}`} />
                     </button>
                     <button
                         className={cn(
                             "p-1.5 rounded-lg transition-all",
-                            (isSwitching || isDisabled)
+                            (isSwitching || isDisabled || isBanned)
                                 ? "text-sky-600 bg-sky-50 dark:text-sky-400 dark:bg-sky-900/10 cursor-not-allowed"
                                 : isIde
                                     ? "text-sky-600 bg-sky-50 dark:text-sky-400 dark:bg-sky-900/30"
@@ -206,7 +216,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                         )}
                         onClick={(e) => { e.stopPropagation(); onSwitch('ide'); }}
                         title={isDisabled ? t('accounts.disabled_tooltip') : (isSwitching ? t('common.loading') : t('accounts.switch_to_ide', '切换到 Antigravity IDE'))}
-                        disabled={isSwitching || isDisabled}
+                        disabled={isSwitching || isDisabled || isBanned}
                     >
                         <Repeat2 className={`w-3.5 h-3.5 ${isSwitching ? 'animate-spin' : ''}`} />
                     </button>
