@@ -346,7 +346,9 @@ function Accounts() {
         tier,
       );
       const claude = summaries.find((s) => s.key === "claude");
-      const argon = summaries.find((s) => s.key === "argon");
+      const geminiOrArgon =
+        summaries.find((s) => s.key === "argon") ??
+        summaries.find((s) => s.key === "gemini");
 
       const claudeLiveBlocked = getLiveLimitState(
         getLiveLimitForModel(account, "claude"),
@@ -360,12 +362,13 @@ function Accounts() {
 
       const argonLiveBlocked = getLiveLimitState(
         getLiveLimitForModel(account, "gemini-4-neon") ||
-          getLiveLimitForModel(account, "gemini-4-argon"),
+          getLiveLimitForModel(account, "gemini-4-argon") ||
+          getLiveLimitForModel(account, "gemini-pro"),
       ).isActive;
       const argonPct =
-        !argon || argon.isWeeklyExhausted || argonLiveBlocked
+        !geminiOrArgon || geminiOrArgon.isWeeklyExhausted || argonLiveBlocked
           ? 0
-          : (argon.weekly?.percentage ?? argon.fiveHour?.percentage ?? 0);
+          : (geminiOrArgon.fiveHour?.percentage ?? geminiOrArgon.weekly?.percentage ?? 0);
 
       const claudeHasQuota = claudePct > 0;
       const argonHasQuota = argonPct > 0;

@@ -163,13 +163,43 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                         })()}
                         {(() => {
                             const argon = groupSummaries.find(s => s.key === 'argon');
-                            if (!argon) return null;
+                            const gemini = groupSummaries.find(s => s.key === 'gemini');
+                            const target = argon ?? gemini;
+                            if (!target) return null;
+                            const isDedicatedArgon = Boolean(argon);
+                            const supported = target.supportedModels || [];
+                            const hasNeon = supported.some(m => m.toLowerCase().includes('neon'));
+                            const hasArgonModel = supported.some(m => m.toLowerCase().includes('argon'));
+                            const cleanGeminiSummary = {
+                                ...target,
+                                dynamicLabel: isDedicatedArgon
+                                    ? (target.dynamicLabel || 'Gemini 4 Neon')
+                                    : hasNeon
+                                        ? 'Gemini 4 Neon'
+                                        : hasArgonModel
+                                            ? 'Gemini 4 Argon'
+                                            : (target.dynamicLabel || 'Gemini'),
+                                fiveHour: target.fiveHour
+                                    ? {
+                                        ...target.fiveHour,
+                                        percentage: target.isWeeklyExhausted ? 0 : target.fiveHour.percentage,
+                                        resetTime: target.isWeeklyExhausted && target.weekly?.resetTime
+                                            ? target.weekly.resetTime
+                                            : target.fiveHour.resetTime,
+                                    }
+                                    : undefined,
+                                weekly: target.fiveHour !== undefined ? undefined : target.weekly,
+                            };
                             return (
                                 <div className="w-full">
                                     <GroupQuotaCard
-                                        summary={argon}
-                                        isProtected={isGroupProtected('argon')}
-                                        liveLimit={getLiveLimitForModel(account, 'gemini-4-neon') || getLiveLimitForModel(account, 'gemini-4-argon')}
+                                        summary={cleanGeminiSummary}
+                                        isProtected={isDedicatedArgon ? isGroupProtected('argon') : isGroupProtected('gemini')}
+                                        liveLimit={
+                                            getLiveLimitForModel(account, 'gemini-4-neon') ||
+                                            getLiveLimitForModel(account, 'gemini-4-argon') ||
+                                            getLiveLimitForModel(account, 'gemini-pro')
+                                        }
                                         fullWidth
                                         large
                                     />
