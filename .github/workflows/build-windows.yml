@@ -104,7 +104,14 @@ jobs:
         run: npm run build
 
       - name: Build Tauri Windows NSIS Installer
-        run: npm run tauri build -- --bundles nsis
+        shell: pwsh
+        run: |
+          # Tauri treats an empty TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" as Some("") and fails on unencrypted keys.
+          # Unset the env var when no password secret is configured so Tauri uses the unencrypted minisign key cleanly.
+          if ([string]::IsNullOrEmpty($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) {
+            Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
+          }
+          npm run tauri build -- --bundles nsis
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
