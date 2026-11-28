@@ -98,7 +98,7 @@ function Accounts() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     const saved = localStorage.getItem('accounts_view_mode');
-    return (saved === 'list' || saved === 'grid') ? saved : 'list';
+    return (saved === 'list' || saved === 'grid') ? saved : 'grid';
   });
 
   // Save view mode preference

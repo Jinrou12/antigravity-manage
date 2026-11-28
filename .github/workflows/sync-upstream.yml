@@ -1,0 +1,117 @@
+name: Sync Upstream (lbjlaq/Antigravity-Manager)
+
+on:
+  schedule:
+    # Run daily at 02:00 UTC (09:00 Cambodia time)
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: 'Build & publish Windows release even if already up to date with upstream'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync-upstream:
+    name: Merge Upstream Updates
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.merge.outputs.should_build }}
+      new_sha: ${{ steps.merge.outputs.new_sha }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fetch and merge upstream main
+        id: merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/lbjlaq/Antigravity-Manager.git
+          git fetch upstream main
+
+          AHEAD=$(git rev-list --count HEAD..upstream/main)
+          echo "Upstream commits ahead of main: $AHEAD"
+
+          if [ "$AHEAD" -eq 0 ]; then
+            echo "Already up to date with upstream."
+            if [ "${{ inputs.force_build }}" = "true" ]; then
+              echo "force_build=true -> triggering Windows build."
+              echo "should_build=true" >> "$GITHUB_OUTPUT"
+              echo "new_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            else
+              echo "should_build=false" >> "$GITHUB_OUTPUT"
+              echo "new_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+
+          UPSTREAM_SHA=$(git rev-parse --short upstream/main)
+          # Use --no-commit so we can keep our own .github/workflows/ intact
+          # (prevents upstream workflow conflicts AND avoids GITHUB_TOKEN workflow-scope push rejections)
+          MERGE_OK=true
+          git merge --no-commit --no-ff upstream/main || MERGE_OK=false
+
+          # Always keep our repository's .github/workflows/ as-is (handles modified, conflicted, and newly added files)
+          git reset HEAD -- .github/workflows 2>/dev/null || true
+          git checkout HEAD -- .github/workflows 2>/dev/null || true
+          git clean -fd -- .github/workflows 2>/dev/null || true
+
+          # Re-check if any non-workflow conflicts remain
+          CONFLICTS=$(git diff --name-only --diff-filter=U || true)
+          if [ -z "$CONFLICTS" ]; then
+            if [ "$MERGE_OK" = "false" ] || ! git diff --cached --quiet; then
+              git commit --no-edit -m "chore(sync): merge upstream lbjlaq/Antigravity-Manager (${UPSTREAM_SHA})"
+            fi
+            echo "Merge succeeded cleanly!"
+
+            # Safety guard: verify custom updater target & default grid view survived the merge
+            grep -q "Jinrou12/antigravity-manage" src-tauri/tauri.conf.json
+            grep -q "Jinrou12/antigravity-manage" src-tauri/src/modules/update_checker.rs
+            grep -q "saved : 'grid'" src/pages/Accounts.tsx
+
+            git push origin main
+            NEW_SHA=$(git rev-parse HEAD)
+            echo "Pushed merged commit $NEW_SHA to origin/main."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "new_sha=$NEW_SHA" >> "$GITHUB_OUTPUT"
+          else
+            git merge --abort || true
+            echo "::warning::Upstream merge had conflicts in: $CONFLICTS"
+
+            TITLE="Upstream sync conflict (${UPSTREAM_SHA})"
+            EXISTING=$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number --jq 'length')
+            if [ "$EXISTING" -eq 0 ]; then
+              gh issue create \
+                --title "$TITLE" \
+                --body "Auto-sync from \`lbjlaq/Antigravity-Manager\` (\`${UPSTREAM_SHA}\`) encountered merge conflicts in:\n\n\`\`\`\n${CONFLICTS}\n\`\`\`\n\nPlease merge \`upstream/main\` locally, resolve the conflict while keeping your custom UI, and push to \`main\`."
+            fi
+
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            echo "new_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+  build-windows:
+    name: Build & Publish Updated Windows Release
+    needs: sync-upstream
+    if: needs.sync-upstream.outputs.should_build == 'true'
+    uses: ./.github/workflows/build-windows.yml
+    secrets: inherit
+    with:
+      create_release: true
+      git_ref: ${{ needs.sync-upstream.outputs.new_sha }}
