@@ -16,7 +16,7 @@ interface GroupQuotaCardProps {
     large?: boolean;
 }
 
-export function GroupQuotaCard({ summary, liveLimit, isProtected, fullWidth, large }: GroupQuotaCardProps) {
+export function GroupQuotaCard({ summary, liveLimit, isProtected, compact, fullWidth, large }: GroupQuotaCardProps) {
     const { t } = useTranslation();
     const liveState = getLiveLimitState(liveLimit);
     const isUnavailable = liveState.isActive || summary.isWeeklyExhausted;
@@ -89,6 +89,56 @@ export function GroupQuotaCard({ summary, liveLimit, isProtected, fullWidth, lar
         <div className={cn("flex flex-col min-w-0", large ? "gap-1.5" : "gap-1")}>
             {/* 5H 滑动配额胶囊条 (仅当 5H 存在时渲染) */}
             {fiveHour !== undefined && (
+                compact ? (
+                    <div
+                        className={cn(
+                            "relative flex flex-col justify-center overflow-hidden border border-gray-100/50 dark:border-white/5 bg-gray-50/30 dark:bg-white/5 group/quota transition-all px-2 pt-1.5 pb-2 rounded-lg",
+                            isUnavailable && "border-rose-400/70 dark:border-rose-500/70 bg-rose-50/80 dark:bg-rose-950/30 ring-rose-400/30"
+                        )}
+                        title={summary.isWeeklyExhausted ? t('accounts.weekly_exhausted_tooltip') : formatTooltip('5h')}
+                    >
+                        <div className="absolute bottom-0 inset-x-0 h-[3px] bg-black/[0.06] dark:bg-white/[0.1] overflow-hidden">
+                            <div
+                                className={cn(
+                                    "h-full transition-all duration-700 ease-out rounded-r-full",
+                                    isUnavailable ? "bg-rose-500" : getBgColorClass(fiveHourPercentage)
+                                )}
+                                style={{ width: `${fiveHourPercentage}%` }}
+                            />
+                        </div>
+                        <div className="relative z-10 w-full flex flex-col gap-0.5 font-mono leading-tight">
+                            <div className="flex items-center justify-between gap-1 text-[11px]">
+                                <span className={cn(
+                                    "flex-1 min-w-0 text-gray-700 dark:text-gray-200 font-bold truncate text-left flex items-center gap-1",
+                                    isUnavailable && "text-rose-700 dark:text-rose-300"
+                                )}>
+                                    <Icon size={11} className="shrink-0" />
+                                    <span className="truncate">{label}</span>
+                                </span>
+                                <span className={cn(
+                                    "text-right transition-colors flex items-center justify-end gap-0.5 shrink-0 font-extrabold",
+                                    isUnavailable ? "text-rose-700 dark:text-rose-300" : getTextColorClass(fiveHourPercentage)
+                                )}>
+                                    {isProtected && (
+                                        <span title={t('accounts.quota_protected')}><Lock className="w-2.5 h-2.5 text-amber-500" /></span>
+                                    )}
+                                    {`${fiveHourPercentage}%`}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 text-[10px]">
+                                <span className="font-semibold text-gray-500 dark:text-gray-400 shrink-0">5H</span>
+                                {fiveHour.resetTime ? (
+                                    <span className={cn("flex items-center gap-0.5 font-medium transition-colors truncate", getTimeColorClass(fiveHour.resetTime))}>
+                                        <Clock className="w-2.5 h-2.5 shrink-0" />
+                                        {formatTimeRemaining(fiveHour.resetTime)}
+                                    </span>
+                                ) : (
+                                    <span className="text-gray-400 dark:text-gray-500 italic">N/A</span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                ) : (
                 <div
                     className={cn(
                         "relative flex items-center overflow-hidden border border-gray-100/50 dark:border-white/5 bg-gray-50/30 dark:bg-white/5 group/quota transition-all",
@@ -155,10 +205,65 @@ export function GroupQuotaCard({ summary, liveLimit, isProtected, fullWidth, lar
                         </span>
                     </div>
                 </div>
+                )
             )}
 
             {/* 周配额胶囊条 */}
             {weekly && (
+                compact ? (
+                    <div
+                        className={cn(
+                            "relative flex flex-col justify-center overflow-hidden border border-gray-100/50 dark:border-white/5 bg-gray-50/30 dark:bg-white/5 group/quota transition-all px-2 pt-1.5 pb-2 rounded-lg",
+                            summary.key === 'argon' && !isUnavailable && "border-indigo-300/50 dark:border-indigo-700/40 bg-indigo-50/25 dark:bg-indigo-950/25",
+                            summary.isWeeklyExhausted && "border-rose-400/70 dark:border-rose-500/70 bg-rose-50/80 dark:bg-rose-950/30 ring-rose-400/30",
+                            fiveHour === undefined && isUnavailable && "border-rose-400/70 dark:border-rose-500/70 bg-rose-50/80 dark:bg-rose-950/30 ring-rose-400/30"
+                        )}
+                        title={formatTooltip('weekly')}
+                    >
+                        <div className="absolute bottom-0 inset-x-0 h-[3px] bg-black/[0.06] dark:bg-white/[0.1] overflow-hidden">
+                            <div
+                                className={cn(
+                                    "h-full transition-all duration-700 ease-out rounded-r-full",
+                                    summary.isWeeklyExhausted ? "bg-rose-500" : getBgColorClass(weeklyPercentage)
+                                )}
+                                style={{ width: `${weeklyPercentage}%` }}
+                            />
+                        </div>
+                        <div className="relative z-10 w-full flex flex-col gap-0.5 font-mono leading-tight">
+                            <div className="flex items-center justify-between gap-1 text-[11px]">
+                                <span className={cn(
+                                    "flex-1 min-w-0 text-gray-700 dark:text-gray-200 font-bold truncate text-left flex items-center gap-1",
+                                    (summary.isWeeklyExhausted || (fiveHour === undefined && isUnavailable)) && "text-rose-700 dark:text-rose-300"
+                                )}>
+                                    <Icon size={11} className="shrink-0" />
+                                    <span className="truncate">{weeklyLabel}</span>
+                                </span>
+                                <span className={cn(
+                                    "text-right transition-colors flex items-center justify-end gap-0.5 shrink-0 font-extrabold",
+                                    summary.isWeeklyExhausted ? "text-rose-700 dark:text-rose-300" : getTextColorClass(weeklyPercentage)
+                                )}>
+                                    {fiveHour === undefined && isProtected && (
+                                        <span title={t('accounts.quota_protected')}><Lock className="w-2.5 h-2.5 text-amber-500" /></span>
+                                    )}
+                                    {`${weeklyPercentage}%`}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 text-[10px]">
+                                <span className="font-semibold text-gray-500 dark:text-gray-400 shrink-0 truncate">
+                                    {t('accounts.quota_window_weekly_short', '周配额')}
+                                </span>
+                                {weekly.resetTime ? (
+                                    <span className={cn("flex items-center gap-0.5 font-medium transition-colors truncate", getTimeColorClass(weekly.resetTime))}>
+                                        <Clock className="w-2.5 h-2.5 shrink-0" />
+                                        {formatTimeRemaining(weekly.resetTime)}
+                                    </span>
+                                ) : (
+                                    <span className="text-gray-400 dark:text-gray-500 italic">N/A</span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                ) : (
                 <div
                     className={cn(
                         "relative flex items-center overflow-hidden border border-gray-100/50 dark:border-white/5 bg-gray-50/30 dark:bg-white/5 group/quota transition-all",
@@ -235,23 +340,24 @@ export function GroupQuotaCard({ summary, liveLimit, isProtected, fullWidth, lar
                         </span>
                     </div>
                 </div>
+                )
             )}
 
             {/* 如果两者都不存在（数据缺失），展示占位条 */}
             {fiveHour === undefined && !weekly && (
                 <div className={cn(
                     "relative flex items-center overflow-hidden border border-gray-100/50 dark:border-white/5 bg-gray-50/30 dark:bg-white/5",
-                    large ? "h-[32px] px-2.5 rounded-lg" : "h-[22px] px-1.5 rounded-md"
+                    compact ? "h-[38px] px-2 rounded-lg" : (large ? "h-[32px] px-2.5 rounded-lg" : "h-[22px] px-1.5 rounded-md")
                 )}>
                     <div className={cn(
                         "relative z-10 w-full flex items-center font-mono leading-none",
-                        large ? "text-xs gap-2" : "text-[10px] gap-1.5"
+                        compact ? "text-[11px] gap-1" : (large ? "text-xs gap-2" : "text-[10px] gap-1.5")
                     )}>
                         <span className="flex-1 min-w-0 text-gray-700 dark:text-gray-200 font-bold truncate text-left flex items-center gap-1">
-                            <Icon size={large ? 14 : 12} className="shrink-0 opacity-60" />
+                            <Icon size={compact ? 11 : (large ? 14 : 12)} className="shrink-0 opacity-60" />
                             <span className="truncate">{label}</span>
                         </span>
-                        <span className={cn("text-right font-bold text-gray-400 dark:text-gray-500 shrink-0", large ? "w-[36px]" : "w-[28px]")}>
+                        <span className={cn("text-right font-bold text-gray-400 dark:text-gray-500 shrink-0", compact ? "w-[24px]" : (large ? "w-[36px]" : "w-[28px]"))}>
                             -
                         </span>
                     </div>

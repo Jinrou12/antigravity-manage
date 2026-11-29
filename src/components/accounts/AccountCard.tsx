@@ -77,7 +77,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
             whileHover={{ y: -2 }}
             transition={{ duration: 0.15 }}
             className={cn(
-                "flex flex-col p-3 rounded-xl border transition-all hover:shadow-md",
+                "flex flex-col p-2.5 rounded-xl border transition-all hover:shadow-md min-w-0",
                 isPedaling
                     ? "bg-amber-50/40 dark:bg-amber-950/20 border-amber-300 dark:border-amber-500/50 ring-2 ring-amber-400/60 shadow-xs"
                     : (isCurrent
@@ -88,7 +88,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
         >
 
             {/* Header: Checkbox + Email */}
-            <div className="flex-none flex items-center gap-2.5 mb-2.5">
+            <div className="flex-none flex items-center gap-1.5 mb-2">
                 <input
                     type="checkbox"
                     className="checkbox checkbox-xs rounded border-2 border-gray-400 dark:border-gray-500 checked:border-blue-600 checked:bg-blue-600 [--chkbg:theme(colors.blue.600)] [--chkfg:white]"
@@ -97,7 +97,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                     onClick={(e) => e.stopPropagation()}
                 />
                 <h3 className={cn(
-                    "font-semibold text-sm truncate flex-1 min-w-0",
+                    "font-semibold text-xs truncate flex-1 min-w-0",
                     isCurrent ? "text-blue-700 dark:text-blue-400" : "text-gray-900 dark:text-base-content"
                 )} title={account.email}>
                     {account.email}
@@ -105,9 +105,9 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
             </div>
 
             {/* 配额展示 (聚焦 Claude 与 Neon/Argon) */}
-            <div className="flex-1 px-1 mb-2 overflow-y-auto scrollbar-none">
+            <div className="flex-1 mb-2 overflow-y-auto scrollbar-none">
                 {isDisabled || isBanned || account.quota?.is_forbidden || isValidationBlocked ? (
-                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 h-full py-4 text-center">
+                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 h-full py-2.5 text-center">
                         <div className={cn(
                             "flex items-center gap-1.5",
                             isValidationBlocked && !isBanned ? "text-amber-600 dark:text-amber-400" : "text-red-600 dark:text-red-400"
@@ -129,7 +129,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                         </button>
                     </div>
                 ) : (
-                    <div className="flex flex-col gap-2 content-start">
+                    <div className="flex flex-col gap-1.5 content-start">
                         {(() => {
                             const claude = groupSummaries.find(s => s.key === 'claude');
                             if (!claude) return null;
@@ -156,7 +156,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                                         isProtected={isGroupProtected('claude')}
                                         liveLimit={getLiveLimitForModel(account, 'claude')}
                                         fullWidth
-                                        large
+                                        compact
                                     />
                                 </div>
                             );
@@ -201,7 +201,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                                             getLiveLimitForModel(account, 'gemini-pro')
                                         }
                                         fullWidth
-                                        large
+                                        compact
                                     />
                                 </div>
                             );
@@ -211,10 +211,10 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
             </div>
 
             {/* Footer: Actions Only (Details, Switch Classic, Switch IDE, Refresh) */}
-            <div className="flex-none flex items-center justify-center pt-2 pb-0.5 border-t border-gray-100 dark:border-base-200">
-                <div className="flex items-center justify-center gap-3 w-full">
+            <div className="flex-none flex items-center justify-center pt-1.5 pb-0.5 border-t border-gray-100 dark:border-base-200">
+                <div className="flex items-center justify-center gap-1.5 w-full">
                     <button
-                        className="p-1.5 text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-900/30 rounded-lg transition-all"
+                        className="p-1 text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-900/30 rounded-lg transition-all"
                         onClick={(e) => { e.stopPropagation(); onViewDetails(); }}
                         title={t('common.details')}
                     >
@@ -222,7 +222,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                     </button>
                     <button
                         className={cn(
-                            "p-1.5 rounded-lg transition-all",
+                            "p-1 rounded-lg transition-all",
                             (isSwitching || isDisabled || isBanned)
                                 ? "text-blue-600 bg-blue-50 dark:text-blue-400 dark:bg-blue-900/10 cursor-not-allowed"
                                 : isClassic
@@ -237,7 +237,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                     </button>
                     <button
                         className={cn(
-                            "p-1.5 rounded-lg transition-all",
+                            "p-1 rounded-lg transition-all",
                             (isSwitching || isDisabled || isBanned)
                                 ? "text-sky-600 bg-sky-50 dark:text-sky-400 dark:bg-sky-900/10 cursor-not-allowed"
                                 : isIde
@@ -251,7 +251,7 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                         <Repeat2 className={`w-3.5 h-3.5 ${isSwitching ? 'animate-spin' : ''}`} />
                     </button>
                     <button
-                        className={`p-1.5 rounded-lg transition-all ${isRefreshing
+                        className={`p-1 rounded-lg transition-all ${isRefreshing
                             ? 'text-green-600 bg-green-50 dark:bg-green-900/20'
                             : 'text-gray-400 hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/30'}`}
                         onClick={(e) => { e.stopPropagation(); onRefresh(); }}

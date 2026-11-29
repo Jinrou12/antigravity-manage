@@ -246,7 +246,7 @@ function Accounts() {
     }
 
     // 回退到原有的动态计算逻辑
-    if (!containerSize.height) return viewMode === "grid" ? 6 : 8;
+    if (!containerSize.height) return viewMode === "grid" ? 18 : 8;
 
     if (viewMode === "list") {
       const headerHeight = 36; // 缩深后的表头高度
@@ -257,19 +257,19 @@ function Accounts() {
       );
       return Math.max(10, autoFitCount);
     } else {
-      const cardHeight = 180; // AccountCard 实际高度 (含间距)
-      const gap = 16; // gap-4
+      const cardHeight = 160; // AccountCard 紧凑高度 (含间距)
+      const gap = 10; // gap-2.5
 
-      // 匹配 Tailwind 断点逻辑
-      let cols = 1;
-      if (containerSize.width >= 1200)
-        cols = 4; // xl (约为 1280 左右)
-      else if (containerSize.width >= 900)
-        cols = 3; // lg (约为 1024 左右)
-      else if (containerSize.width >= 600) cols = 2; // md (约为 768 左右)
+      // 匹配 AccountGrid Tailwind 断点逻辑 (lg:grid-cols-6)
+      let cols = 2;
+      if (containerSize.width >= 940)
+        cols = 6; // lg (>= 1024px)
+      else if (containerSize.width >= 700)
+        cols = 4; // md (>= 768px)
+      else if (containerSize.width >= 560) cols = 3; // sm (>= 640px)
 
       const rows = Math.max(
-        1,
+        2,
         Math.floor((containerSize.height + gap) / (cardHeight + gap)),
       );
       return cols * rows;
@@ -325,7 +325,7 @@ function Accounts() {
     };
   }, [searchedAccounts]);
 
-  // 过滤和搜索最终结果，并将配额耗尽的账号自动排列在底部
+  // 过滤和搜索最终结果，优先按 Gemini 4 Argon/Neon 配额排序，Argon 耗尽的账号自动排在后面（即使 Claude 满额）
   const filteredAccounts = useMemo(() => {
     const baseList =
       filter === "all"
@@ -336,7 +336,7 @@ function Accounts() {
 
     const getSortMetrics = (account: Account) => {
       if (account.disabled || account.banned || account.quota?.is_forbidden || isAccountAbnormal(account)) {
-        return { bucket: 3, totalPct: -1 };
+        return { bucket: 3, argonPct: -1, claudePct: -1 };
       }
 
       const tier = getAccountTier(account);
@@ -360,11 +360,14 @@ function Accounts() {
             ? claude.fiveHour.percentage
             : (claude.weekly?.percentage ?? 0);
 
-      const argonLiveBlocked = getLiveLimitState(
-        getLiveLimitForModel(account, "gemini-4-neon") ||
-          getLiveLimitForModel(account, "gemini-4-argon") ||
-          getLiveLimitForModel(account, "gemini-pro"),
-      ).isActive;
+      const argonLiveBlocked = [
+        "gemini-4-neon",
+        "gemini-4-argon",
+        "gemini-pro",
+      ].some(
+        (model) =>
+          getLiveLimitState(getLiveLimitForModel(account, model)).isActive,
+      );
       const argonPct =
         !geminiOrArgon || geminiOrArgon.isWeeklyExhausted || argonLiveBlocked
           ? 0
@@ -373,18 +376,19 @@ function Accounts() {
       const claudeHasQuota = claudePct > 0;
       const argonHasQuota = argonPct > 0;
 
-      // 0: 两个模型均有可用配额 | 1: 其中一个耗尽 | 2: 两个均耗尽（排到底部）
-      const bucket =
-        claudeHasQuota && argonHasQuota
-          ? 0
-          : claudeHasQuota || argonHasQuota
-            ? 1
-            : 2;
+      // 0: Argon/Gemini 4 有可用配额（最高优先级）
+      // 1: Argon/Gemini 4 已耗尽，但 Claude 仍有配额（排在所有有 Argon 配额账号之后）
+      // 2: 两者均耗尽
+      // 3: 禁用/封禁/异常
+      const bucket = argonHasQuota ? 0 : claudeHasQuota ? 1 : 2;
 
-      return { bucket, totalPct: claudePct + argonPct };
+      return { bucket, argonPct, claudePct };
     };
 
-    const metricsMap = new Map<string, { bucket: number; totalPct: number }>();
+    const metricsMap = new Map<
+      string,
+      { bucket: number; argonPct: number; claudePct: number }
+    >();
     for (const acc of baseList) {
       metricsMap.set(acc.id, getSortMetrics(acc));
     }
@@ -393,7 +397,8 @@ function Accounts() {
       const ma = metricsMap.get(a.id)!;
       const mb = metricsMap.get(b.id)!;
       if (ma.bucket !== mb.bucket) return ma.bucket - mb.bucket;
-      return mb.totalPct - ma.totalPct;
+      if (ma.argonPct !== mb.argonPct) return mb.argonPct - ma.argonPct;
+      return mb.claudePct - ma.claudePct;
     });
   }, [searchedAccounts, filter]);
 
@@ -881,7 +886,7 @@ function Accounts() {
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: "easeOut" }}
-      className="h-full flex flex-col p-5 gap-4 max-w-7xl mx-auto w-full"
+      className="h-full flex flex-col p-4 gap-3 w-full"
     >
       {/* 测试按钮 - 在最顶部 */}
       <input
@@ -1294,7 +1299,7 @@ function Accounts() {
               setLocalPageSize(newSize);
               setCurrentPage(1); // 重置到第一页
             }}
-            pageSizeOptions={[10, 20, 50, 100]}
+            pageSizeOptions={viewMode === "grid" ? [12, 18, 24, 36, 60] : [10, 20, 50, 100]}
           />
         </div>
       )}
