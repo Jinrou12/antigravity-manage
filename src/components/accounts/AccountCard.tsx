@@ -138,16 +138,6 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                                 dynamicLabel: hasClaude55
                                     ? 'Claude 5.5'
                                     : (claude.dynamicLabel?.replace(/\s*\/\s*GPT/i, '') || 'Claude'),
-                                fiveHour: claude.fiveHour
-                                    ? {
-                                        ...claude.fiveHour,
-                                        percentage: claude.isWeeklyExhausted ? 0 : claude.fiveHour.percentage,
-                                        resetTime: claude.isWeeklyExhausted && claude.weekly?.resetTime
-                                            ? claude.weekly.resetTime
-                                            : claude.fiveHour.resetTime,
-                                    }
-                                    : undefined,
-                                weekly: claude.fiveHour !== undefined ? undefined : claude.weekly,
                             };
                             return (
                                 <div className="w-full">
@@ -179,16 +169,6 @@ function AccountCard({ account, selected, onSelect, isCurrent: propIsCurrent, ac
                                         : hasArgonModel
                                             ? 'Gemini 4 Argon'
                                             : (target.dynamicLabel || 'Gemini'),
-                                fiveHour: target.fiveHour
-                                    ? {
-                                        ...target.fiveHour,
-                                        percentage: target.isWeeklyExhausted ? 0 : target.fiveHour.percentage,
-                                        resetTime: target.isWeeklyExhausted && target.weekly?.resetTime
-                                            ? target.weekly.resetTime
-                                            : target.fiveHour.resetTime,
-                                    }
-                                    : undefined,
-                                weekly: target.fiveHour !== undefined ? undefined : target.weekly,
                             };
                             return (
                                 <div className="w-full">

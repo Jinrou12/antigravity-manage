@@ -257,7 +257,7 @@ function Accounts() {
       );
       return Math.max(10, autoFitCount);
     } else {
-      const cardHeight = 160; // AccountCard 紧凑高度 (含间距)
+      const cardHeight = 220; // AccountCard 紧凑高度 (含 5H + Weekly 双行与间距)
       const gap = 10; // gap-2.5
 
       // 匹配 AccountGrid Tailwind 断点逻辑 (lg:grid-cols-6)
